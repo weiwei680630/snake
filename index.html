@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Snake Game</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #1a1a2e;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      font-family: 'Segoe UI', sans-serif;
+      color: #eee;
+    }
+    h1 { font-size: 2rem; margin-bottom: 10px; color: #e94560; letter-spacing: 2px; }
+    #scoreboard {
+      display: flex;
+      gap: 40px;
+      margin-bottom: 12px;
+      font-size: 1.1rem;
+    }
+    #scoreboard span { color: #a8dadc; }
+    #scoreboard strong { color: #fff; }
+    canvas {
+      border: 3px solid #e94560;
+      border-radius: 4px;
+      background: #16213e;
+      display: block;
+    }
+    #message {
+      margin-top: 14px;
+      font-size: 1rem;
+      color: #a8dadc;
+      min-height: 1.4em;
+    }
+    #controls {
+      margin-top: 10px;
+      font-size: 0.82rem;
+      color: #555;
+    }
+  </style>
+</head>
+<body>
+  <h1>SNAKE</h1>
+  <div id="scoreboard">
+    <div>Score: <strong id="score">0</strong></div>
+    <div>High Score: <strong id="highscore">0</strong></div>
+    <div>Length: <strong id="length">1</strong></div>
+  </div>
+  <canvas id="gameCanvas" width="500" height="500"></canvas>
+  <div id="message">Press any arrow key to start!</div>
+  <div id="controls">Arrow Keys: move &nbsp;|&nbsp; Space: pause/resume &nbsp;|&nbsp; R: restart</div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const COLS = 25, ROWS = 25;
+    const CELL = canvas.width / COLS; // 20px
+    const TICK = 120; // ms per frame
+
+    const COLOR = {
+      snake:      '#4ecca3',
+      snakeHead:  '#00ffaa',
+      food:       '#e94560',
+      superFood:  '#f9c74f',
+      grid:       '#1a2a4a',
+    };
+
+    // State
+    let snake, dir, nextDir, foods, superFood;
+    let score, highScore = 0;
+    let state = 'idle'; // idle | running | paused | dead
+    let lastTime = 0;
+    let accumulator = 0;
+
+    function cellKey(x, y) { return `${x},${y}`; }
+
+    function randomCell(excluded) {
+      const excSet = new Set(excluded.map(c => cellKey(c.x, c.y)));
+      let cell;
+      do {
+        cell = { x: Math.floor(Math.random() * COLS), y: Math.floor(Math.random() * ROWS) };
+      } while (excSet.has(cellKey(cell.x, cell.y)));
+      return cell;
+    }
+
+    function initGame() {
+      const midX = Math.floor(COLS / 2);
+      const midY = Math.floor(ROWS / 2);
+      snake = [{ x: midX, y: midY }];
+      dir = { x: 1, y: 0 };
+      nextDir = { x: 1, y: 0 };
+      score = 0;
+      foods = [];
+      spawnFood();
+      spawnFood();
+      superFood = spawnSuperFood();
+      updateHUD();
+    }
+
+    function spawnFood() {
+      const occupied = [...snake, ...foods, ...(superFood ? [superFood] : [])];
+      foods.push(randomCell(occupied));
+    }
+
+    function spawnSuperFood() {
+      const occupied = [...snake, ...foods];
+      return randomCell(occupied);
+    }
+
+    // ── wrap-around movement ──────────────────────────────────────────────────
+    function moveSnake() {
+      dir = { ...nextDir };
+      const head = snake[0];
+      const newHead = {
+        x: (head.x + dir.x + COLS) % COLS,
+        y: (head.y + dir.y + ROWS) % ROWS,
+      };
+
+      // Self-collision check
+      for (const seg of snake) {
+        if (seg.x === newHead.x && seg.y === newHead.y) {
+          state = 'dead';
+          return;
+        }
+      }
+
+      snake.unshift(newHead);
+
+      // Check regular food
+      let ateFood = false;
+      for (let i = 0; i < foods.length; i++) {
+        if (foods[i].x === newHead.x && foods[i].y === newHead.y) {
+          foods.splice(i, 1);
+          score += 10;
+          // grow 1: tail already kept by NOT popping
+          ateFood = true;
+          spawnFood();
+          break;
+        }
+      }
+
+      // Check super food
+      let ateSuper = false;
+      if (superFood && newHead.x === superFood.x && newHead.y === superFood.y) {
+        score += 30;
+        ateSuper = true;
+        // grow extra 1 (total 2 extra segments) — append to tail
+        const tail = snake[snake.length - 1];
+        snake.push({ ...tail });
+        superFood = spawnSuperFood();
+      }
+
+      // If nothing eaten, remove tail (normal move)
+      if (!ateFood && !ateSuper) {
+        snake.pop();
+      }
+
+      if (score > highScore) highScore = score;
+      updateHUD();
+    }
+
+    function updateHUD() {
+      document.getElementById('score').textContent = score;
+      document.getElementById('highscore').textContent = highScore;
+      document.getElementById('length').textContent = snake.length;
+    }
+
+    // ── drawing ───────────────────────────────────────────────────────────────
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawGrid();
+      drawFoods();
+      drawSuperFood();
+      drawSnake();
+
+      if (state === 'paused') drawOverlay('PAUSED', '#f9c74f');
+      if (state === 'dead')   drawOverlay('GAME OVER  –  Press R to restart', '#e94560');
+      if (state === 'idle')   drawOverlay('Press an arrow key to start', '#a8dadc');
+    }
+
+    function drawGrid() {
+      ctx.strokeStyle = COLOR.grid;
+      ctx.lineWidth = 0.5;
+      for (let x = 0; x <= COLS; x++) {
+        ctx.beginPath();
+        ctx.moveTo(x * CELL, 0);
+        ctx.lineTo(x * CELL, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= ROWS; y++) {
+        ctx.beginPath();
+        ctx.moveTo(0, y * CELL);
+        ctx.lineTo(canvas.width, y * CELL);
+        ctx.stroke();
+      }
+    }
+
+    function drawSnake() {
+      snake.forEach((seg, i) => {
+        ctx.fillStyle = i === 0 ? COLOR.snakeHead : COLOR.snake;
+        ctx.shadowColor = i === 0 ? '#00ffaa' : 'transparent';
+        ctx.shadowBlur  = i === 0 ? 8 : 0;
+        ctx.fillRect(seg.x * CELL + 1, seg.y * CELL + 1, CELL - 2, CELL - 2);
+      });
+      ctx.shadowBlur = 0;
+    }
+
+    function drawFoods() {
+      foods.forEach(f => {
+        ctx.fillStyle = COLOR.food;
+        ctx.shadowColor = COLOR.food;
+        ctx.shadowBlur = 6;
+        ctx.fillRect(f.x * CELL + 2, f.y * CELL + 2, CELL - 4, CELL - 4);
+      });
+      ctx.shadowBlur = 0;
+    }
+
+    function drawSuperFood() {
+      if (!superFood) return;
+      const cx = superFood.x * CELL + CELL / 2;
+      const cy = superFood.y * CELL + CELL / 2;
+      const r  = CELL / 2 - 2;
+      ctx.fillStyle = COLOR.superFood;
+      ctx.shadowColor = COLOR.superFood;
+      ctx.shadowBlur  = 10;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    function drawOverlay(text, color) {
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = color;
+      ctx.font = 'bold 22px Segoe UI';
+      ctx.textAlign = 'center';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+    }
+
+    // ── game loop ─────────────────────────────────────────────────────────────
+    function loop(timestamp) {
+      requestAnimationFrame(loop);
+
+      const dt = timestamp - lastTime;
+      lastTime = timestamp;
+
+      if (state === 'running') {
+        accumulator += dt;
+        if (accumulator >= TICK) {
+          accumulator -= TICK;
+          moveSnake();
+        }
+      }
+
+      draw();
+    }
+
+    // ── input ─────────────────────────────────────────────────────────────────
+    const dirMap = {
+      ArrowUp:    { x:  0, y: -1 },
+      ArrowDown:  { x:  0, y:  1 },
+      ArrowLeft:  { x: -1, y:  0 },
+      ArrowRight: { x:  1, y:  0 },
+    };
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'r' || e.key === 'R') {
+        initGame();
+        state = 'running';
+        document.getElementById('message').textContent = '';
+        return;
+      }
+
+      if (e.key === ' ') {
+        e.preventDefault();
+        if (state === 'running') {
+          state = 'paused';
+          document.getElementById('message').textContent = 'Paused – press Space to resume';
+        } else if (state === 'paused') {
+          state = 'running';
+          document.getElementById('message').textContent = '';
+        }
+        return;
+      }
+
+      if (dirMap[e.key]) {
+        e.preventDefault();
+        const d = dirMap[e.key];
+        // Prevent reversing
+        if (d.x !== -dir.x || d.y !== -dir.y) nextDir = d;
+
+        if (state === 'idle') {
+          state = 'running';
+          document.getElementById('message').textContent = '';
+        }
+      }
+    });
+
+    // ── start ─────────────────────────────────────────────────────────────────
+    initGame();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
