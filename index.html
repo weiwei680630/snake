@@ -17,6 +17,91 @@
       color: #eee;
     }
     h1 { font-size: 2rem; margin-bottom: 10px; color: #e94560; letter-spacing: 2px; }
+
+    /* ── Auth screen ─────────────────────────────────────────────────────── */
+    #auth-screen {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      width: 300px;
+    }
+    #auth-screen h2 { color: #a8dadc; font-size: 1.2rem; letter-spacing: 1px; }
+    #auth-tabs {
+      display: flex;
+      gap: 0;
+      border: 1px solid #e94560;
+      border-radius: 4px;
+      overflow: hidden;
+      width: 100%;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 8px;
+      background: transparent;
+      color: #a8dadc;
+      border: none;
+      cursor: pointer;
+      font-size: 0.95rem;
+      transition: background 0.15s;
+    }
+    .tab-btn.active { background: #e94560; color: #fff; }
+    #auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 100%;
+    }
+    #auth-form input {
+      padding: 9px 12px;
+      border-radius: 4px;
+      border: 1px solid #333;
+      background: #16213e;
+      color: #eee;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    #auth-form input:focus { border-color: #a8dadc; }
+    #auth-submit {
+      padding: 9px;
+      background: #e94560;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 1rem;
+      font-weight: 600;
+      transition: opacity 0.15s;
+    }
+    #auth-submit:hover { opacity: 0.85; }
+    #auth-error {
+      color: #e94560;
+      font-size: 0.85rem;
+      min-height: 1.2em;
+      text-align: center;
+    }
+
+    /* ── Game screen ─────────────────────────────────────────────────────── */
+    #game-screen { display: none; flex-direction: column; align-items: center; }
+    #topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 500px;
+      margin-bottom: 6px;
+    }
+    #user-info { font-size: 0.9rem; color: #a8dadc; }
+    #user-info strong { color: #fff; }
+    #logout-btn {
+      background: none;
+      border: 1px solid #555;
+      color: #888;
+      padding: 3px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    #logout-btn:hover { border-color: #e94560; color: #e94560; }
     #scoreboard {
       display: flex;
       gap: 40px;
@@ -46,22 +131,130 @@
 </head>
 <body>
   <h1>SNAKE</h1>
-  <div id="scoreboard">
-    <div>Score: <strong id="score">0</strong></div>
-    <div>High Score: <strong id="highscore">0</strong></div>
-    <div>Length: <strong id="length">1</strong></div>
+
+  <!-- Auth screen -->
+  <div id="auth-screen">
+    <h2 id="auth-title">SIGN IN</h2>
+    <div id="auth-tabs">
+      <button class="tab-btn active" id="tab-login" onclick="switchTab('login')">Sign In</button>
+      <button class="tab-btn" id="tab-register" onclick="switchTab('register')">Sign Up</button>
+    </div>
+    <form id="auth-form" onsubmit="submitAuth(event)">
+      <input type="text" id="auth-username" placeholder="Username" autocomplete="username" required />
+      <input type="password" id="auth-password" placeholder="Password" autocomplete="current-password" required />
+      <div id="auth-error"></div>
+      <button type="submit" id="auth-submit">Sign In</button>
+    </form>
   </div>
-  <canvas id="gameCanvas" width="500" height="500"></canvas>
-  <div id="message">Press any arrow key to start!</div>
-  <div id="controls">Arrow Keys: move &nbsp;|&nbsp; Space: pause/resume &nbsp;|&nbsp; R: restart</div>
+
+  <!-- Game screen -->
+  <div id="game-screen">
+    <div id="topbar">
+      <div id="user-info">Playing as <strong id="username-display"></strong></div>
+      <button id="logout-btn" onclick="logout()">Sign out</button>
+    </div>
+    <div id="scoreboard">
+      <div>Score: <strong id="score">0</strong></div>
+      <div>High Score: <strong id="highscore">0</strong></div>
+      <div>Length: <strong id="length">1</strong></div>
+    </div>
+    <canvas id="gameCanvas" width="500" height="500"></canvas>
+    <div id="message">Press any arrow key to start!</div>
+    <div id="controls">Arrow Keys: move &nbsp;|&nbsp; Space: pause/resume &nbsp;|&nbsp; R: restart</div>
+  </div>
 
   <script>
+    // ── Auth UI ───────────────────────────────────────────────────────────────
+    let authMode = 'login';
+    let currentUser = null;
+
+    function switchTab(mode) {
+      authMode = mode;
+      document.getElementById('tab-login').classList.toggle('active', mode === 'login');
+      document.getElementById('tab-register').classList.toggle('active', mode === 'register');
+      document.getElementById('auth-title').textContent = mode === 'login' ? 'SIGN IN' : 'SIGN UP';
+      document.getElementById('auth-submit').textContent = mode === 'login' ? 'Sign In' : 'Sign Up';
+      document.getElementById('auth-error').textContent = '';
+    }
+
+    async function submitAuth(e) {
+      e.preventDefault();
+      const username = document.getElementById('auth-username').value.trim();
+      const password = document.getElementById('auth-password').value;
+      const errEl = document.getElementById('auth-error');
+      errEl.textContent = '';
+
+      const endpoint = authMode === 'login' ? '/api/login' : '/api/register';
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errEl.textContent = data.error || 'Something went wrong';
+          return;
+        }
+        startSession(data);
+      } catch {
+        errEl.textContent = 'Server error — is server.py running?';
+      }
+    }
+
+    function startSession(data) {
+      currentUser = data;
+      highScore = data.high_score || 0;
+      document.getElementById('username-display').textContent = data.username;
+      document.getElementById('auth-screen').style.display = 'none';
+      document.getElementById('game-screen').style.display = 'flex';
+      initGame();
+      requestAnimationFrame(loop);
+    }
+
+    async function logout() {
+      await fetch('/api/logout', { method: 'POST' });
+      currentUser = null;
+      state = 'idle';
+      document.getElementById('game-screen').style.display = 'none';
+      document.getElementById('auth-screen').style.display = 'flex';
+      document.getElementById('auth-username').value = '';
+      document.getElementById('auth-password').value = '';
+    }
+
+    async function saveScore(score) {
+      try {
+        const res = await fetch('/api/score', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ score }),
+        });
+        const data = await res.json();
+        if (data.high_score !== undefined) {
+          highScore = data.high_score;
+          updateHUD();
+        }
+      } catch { /* ignore */ }
+    }
+
+    // Check for existing session on load
+    (async () => {
+      try {
+        const res = await fetch('/api/me');
+        if (res.ok) {
+          const data = await res.json();
+          startSession(data);
+        }
+      } catch { /* no session */ }
+    })();
+
+    // ── Game ──────────────────────────────────────────────────────────────────
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
 
     const COLS = 25, ROWS = 25;
-    const CELL = canvas.width / COLS; // 20px
-    const TICK = 120; // ms per frame
+    const CELL = canvas.width / COLS;
+    const TICK = 120;
 
     const COLOR = {
       snake:      '#4ecca3',
@@ -71,12 +264,12 @@
       grid:       '#1a2a4a',
     };
 
-    // State
     let snake, dir, nextDir, foods, superFood;
     let score, highScore = 0;
-    let state = 'idle'; // idle | running | paused | dead
+    let state = 'idle';
     let lastTime = 0;
     let accumulator = 0;
+    let loopStarted = false;
 
     function cellKey(x, y) { return `${x},${y}`; }
 
@@ -100,6 +293,7 @@
       spawnFood();
       spawnFood();
       superFood = spawnSuperFood();
+      state = 'idle';
       updateHUD();
     }
 
@@ -113,7 +307,6 @@
       return randomCell(occupied);
     }
 
-    // ── wrap-around movement ──────────────────────────────────────────────────
     function moveSnake() {
       dir = { ...nextDir };
       const head = snake[0];
@@ -122,44 +315,37 @@
         y: (head.y + dir.y + ROWS) % ROWS,
       };
 
-      // Self-collision check
       for (const seg of snake) {
         if (seg.x === newHead.x && seg.y === newHead.y) {
           state = 'dead';
+          saveScore(score);
           return;
         }
       }
 
       snake.unshift(newHead);
 
-      // Check regular food
       let ateFood = false;
       for (let i = 0; i < foods.length; i++) {
         if (foods[i].x === newHead.x && foods[i].y === newHead.y) {
           foods.splice(i, 1);
           score += 10;
-          // grow 1: tail already kept by NOT popping
           ateFood = true;
           spawnFood();
           break;
         }
       }
 
-      // Check super food
       let ateSuper = false;
       if (superFood && newHead.x === superFood.x && newHead.y === superFood.y) {
         score += 30;
         ateSuper = true;
-        // grow extra 1 (total 2 extra segments) — append to tail
         const tail = snake[snake.length - 1];
         snake.push({ ...tail });
         superFood = spawnSuperFood();
       }
 
-      // If nothing eaten, remove tail (normal move)
-      if (!ateFood && !ateSuper) {
-        snake.pop();
-      }
+      if (!ateFood && !ateSuper) snake.pop();
 
       if (score > highScore) highScore = score;
       updateHUD();
@@ -171,14 +357,12 @@
       document.getElementById('length').textContent = snake.length;
     }
 
-    // ── drawing ───────────────────────────────────────────────────────────────
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       drawGrid();
       drawFoods();
       drawSuperFood();
       drawSnake();
-
       if (state === 'paused') drawOverlay('PAUSED', '#f9c74f');
       if (state === 'dead')   drawOverlay('GAME OVER  –  Press R to restart', '#e94560');
       if (state === 'idle')   drawOverlay('Press an arrow key to start', '#a8dadc');
@@ -188,16 +372,10 @@
       ctx.strokeStyle = COLOR.grid;
       ctx.lineWidth = 0.5;
       for (let x = 0; x <= COLS; x++) {
-        ctx.beginPath();
-        ctx.moveTo(x * CELL, 0);
-        ctx.lineTo(x * CELL, canvas.height);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x * CELL, 0); ctx.lineTo(x * CELL, canvas.height); ctx.stroke();
       }
       for (let y = 0; y <= ROWS; y++) {
-        ctx.beginPath();
-        ctx.moveTo(0, y * CELL);
-        ctx.lineTo(canvas.width, y * CELL);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, y * CELL); ctx.lineTo(canvas.width, y * CELL); ctx.stroke();
       }
     }
 
@@ -244,13 +422,10 @@
       ctx.fillText(text, canvas.width / 2, canvas.height / 2);
     }
 
-    // ── game loop ─────────────────────────────────────────────────────────────
     function loop(timestamp) {
       requestAnimationFrame(loop);
-
       const dt = timestamp - lastTime;
       lastTime = timestamp;
-
       if (state === 'running') {
         accumulator += dt;
         if (accumulator >= TICK) {
@@ -258,11 +433,9 @@
           moveSnake();
         }
       }
-
       draw();
     }
 
-    // ── input ─────────────────────────────────────────────────────────────────
     const dirMap = {
       ArrowUp:    { x:  0, y: -1 },
       ArrowDown:  { x:  0, y:  1 },
@@ -271,13 +444,14 @@
     };
 
     document.addEventListener('keydown', e => {
+      if (!currentUser) return;
+
       if (e.key === 'r' || e.key === 'R') {
         initGame();
         state = 'running';
         document.getElementById('message').textContent = '';
         return;
       }
-
       if (e.key === ' ') {
         e.preventDefault();
         if (state === 'running') {
@@ -289,23 +463,16 @@
         }
         return;
       }
-
       if (dirMap[e.key]) {
         e.preventDefault();
         const d = dirMap[e.key];
-        // Prevent reversing
         if (d.x !== -dir.x || d.y !== -dir.y) nextDir = d;
-
         if (state === 'idle') {
           state = 'running';
           document.getElementById('message').textContent = '';
         }
       }
     });
-
-    // ── start ─────────────────────────────────────────────────────────────────
-    initGame();
-    requestAnimationFrame(loop);
   </script>
 </body>
 </html>
