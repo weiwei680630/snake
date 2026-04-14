@@ -1,8 +1,51 @@
 import os, json, hmac, hashlib, base64
+from http.server import BaseHTTPRequestHandler
 import firebase_admin
 from firebase_admin import credentials, firestore
 
 SECRET = os.environ.get("SESSION_SECRET", "snake-dev-secret-change-in-prod")
+
+ALLOWED_ORIGINS = {
+    "https://weiwei680630.github.io",
+    "http://localhost:3000",
+}
+
+
+class CORSHandler(BaseHTTPRequestHandler):
+    def _cors_origin(self):
+        origin = self.headers.get("Origin", "")
+        return origin if origin in ALLOWED_ORIGINS else ""
+
+    def _add_cors_headers(self):
+        origin = self._cors_origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Credentials", "true")
+            self.send_header("Vary", "Origin")
+
+    def do_OPTIONS(self):
+        origin = self._cors_origin()
+        self.send_response(204)
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Credentials", "true")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Vary", "Origin")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _json(self, data, status=200):
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self._add_cors_headers()
+        self.send_header("Content-Length", len(body))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
 
 
 def get_db():

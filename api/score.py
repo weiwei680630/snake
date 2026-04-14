@@ -1,10 +1,9 @@
-from http.server import BaseHTTPRequestHandler
 import json, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
-from _db import get_db, get_session_user
+from _db import get_db, get_session_user, CORSHandler
 
 
-class handler(BaseHTTPRequestHandler):
+class handler(CORSHandler):
 
     def do_POST(self):
         username = get_session_user(self.headers)
@@ -26,14 +25,3 @@ class handler(BaseHTTPRequestHandler):
         ref.update({"high_score": high_score})
 
         self._json({"high_score": high_score})
-
-    def _json(self, data, status=200):
-        body = json.dumps(data).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", len(body))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *_):
-        pass
